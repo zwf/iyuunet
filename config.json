@@ -1,0 +1,19 @@
+{
+  "server": {
+    "port": "8380"
+  },
+  "ukey": {
+    "url": "ws://hilx.cn/ukey61232",
+    "password": "88888888"
+  },
+  "auth": {
+    "app_secret": "123456"
+  },
+  "webhook": {
+    "failure_url": "http://127.0.0.1:3111/webhook/failure",
+    "audit_url": "http://127.0.0.1:3111/webhook/audit"
+  },
+  "log": {
+    "verbose": true
+  }
+}
