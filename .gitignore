@@ -5,3 +5,10 @@
 .DS_Store
 *.DS_Store
 /._.DS_Store
+/chinaport-proxy
+/chinaport-proxy.exe
+/chinaport-proxy-linux-amd64
+/chinaport-proxy-linux-arm64
+/chinaport-proxy-windows-amd64.exe
+/chinaport-proxy-darwin-amd64
+/chinaport-proxy-darwin-arm64
