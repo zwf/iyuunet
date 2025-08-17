@@ -22,8 +22,8 @@ import (
 // Build variables (set via ldflags)
 var (
 	Version   = "dev"
-	Commit    = "unknown"
-	BuildTime = "unknown"
+	Commit    = "288b27a1"
+	BuildTime = "2025年8月17日"
 )
 
 func main() {
