@@ -46,7 +46,7 @@ Create a `config.json` file:
     "port": "8380"
   },
   "ukey": {
-    "url": "ws://hilx.cn/ukey61232",
+    "url": "ws://127.0.0.1:61232",
     "password": "88888888"
   },
   "auth": {
