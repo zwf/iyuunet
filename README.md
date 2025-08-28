@@ -43,7 +43,7 @@ Create a `config.json` file:
 ```json
 {
   "server": {
-    "port": "8380"
+    "port": "8780"
   },
   "ukey": {
     "url": "ws://127.0.0.1:61232",
@@ -64,15 +64,15 @@ Create a `config.json` file:
 
 ### Configuration Options
 
-| Field | Description | Default |
-|-------|-------------|---------|
-| `server.port` | HTTP server port | `8080` |
+| Field | Description | Default                |
+|-------|-------------|------------------------|
+| `server.port` | HTTP server port | `8780`                 |
 | `ukey.url` | UKey WebSocket URL | `ws://127.0.0.1:61232` |
-| `ukey.password` | UKey password (auto-injected) | `88888888` |
-| `auth.app_secret` | Secret for signature validation (empty = disabled) | - |
-| `webhook.failure_url` | URL for failure notifications | - |
-| `webhook.audit_url` | URL for audit logging | - |
-| `log.verbose` | Enable debug logging | `false` |
+| `ukey.password` | UKey password (auto-injected) | `88888888`             |
+| `auth.app_secret` | Secret for signature validation (empty = disabled) | -                      |
+| `webhook.failure_url` | URL for failure notifications | -                      |
+| `webhook.audit_url` | URL for audit logging | -                      |
+| `log.verbose` | Enable debug logging | `false`                |
 
 ## Usage
 
@@ -171,21 +171,21 @@ Get enterprise name:
 ```bash
 curl -H "Content-Type: application/json" \
   -d '{"_method":"cus-sec_SpcGetEntName"}' \
-  http://127.0.0.1:8380/rpc
+  http://127.0.0.1:8780/rpc
 ```
 
 Get certificate number:
 ```bash
 curl -H "Content-Type: application/json" \
   -d '{"_method":"cus-sec_SpcGetCertNo"}' \
-  http://127.0.0.1:8380/rpc
+  http://127.0.0.1:8780/rpc
 ```
 
 Sign data:
 ```bash
 curl -H "Content-Type: application/json" \
   -d '{"_method":"cus-sec_SpcSignDataAsPEM","args":{"inData":"Hello World"}}' \
-  http://127.0.0.1:8380/rpc
+  http://127.0.0.1:8780/rpc
 ```
 
 ## Authentication
@@ -228,7 +228,7 @@ function makeAuthenticatedRequest(body) {
   const plaintext = method + path + timestamp + JSON.stringify(body) + appSecret;
   const signature = crypto.createHash('md5').update(plaintext).digest('hex');
   
-  return fetch('http://localhost:8380/rpc', {
+  return fetch('http://localhost:8780/rpc', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -366,7 +366,7 @@ All passwords in logs are automatically masked as `***MASKED***` for security.
 ### Log Examples
 
 ```
-2024/01/15 10:30:00 INFO Starting China E-Port proxy server address=:8380
+2024/01/15 10:30:00 INFO Starting China E-Port proxy server address=:8780
 2024/01/15 10:30:01 INFO WebSocket connected
 2024/01/15 10:30:15 INFO Received RPC request method=cus-sec_SpcGetCertNo request_id=abc-123
 2024/01/15 10:30:15 INFO Request completed successfully method=cus-sec_SpcGetCertNo request_id=abc-123

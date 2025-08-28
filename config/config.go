@@ -86,7 +86,7 @@ func LoadConfig(path string) (*ParsedConfig, error) {
 	// Parse server config
 	parsed.Server.Port = cfg.Server.Port
 	if parsed.Server.Port == "" {
-		parsed.Server.Port = "8080"
+		parsed.Server.Port = "8780"
 	}
 
 	// Parse UKey config
