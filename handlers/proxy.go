@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"chinaport-proxy/client"
 	"chinaport-proxy/protocol"
 	"chinaport-proxy/utils"
 	"context"
@@ -17,16 +16,13 @@ import (
 
 // ProxyHandler handles HTTP to WebSocket proxy requests
 type ProxyHandler struct {
-	ukeyClient     *client.UKeyClient
+	ukeyClient     UKeyClient
 	password       string
-	webhookService interface {
-		NotifyOperationFailure(ctx context.Context, method string, errors []string)
-		SendAudit(ctx context.Context, requestID, method string, request, response interface{}, success bool, errorMsg string, durationMs int64)
-	}
+	webhookService WebhookService
 }
 
 // NewProxyHandler creates a new proxy handler
-func NewProxyHandler(ukeyClient *client.UKeyClient, password string) *ProxyHandler {
+func NewProxyHandler(ukeyClient UKeyClient, password string) *ProxyHandler {
 	return &ProxyHandler{
 		ukeyClient: ukeyClient,
 		password:   password,
@@ -34,10 +30,7 @@ func NewProxyHandler(ukeyClient *client.UKeyClient, password string) *ProxyHandl
 }
 
 // SetWebhookService sets the webhook service for notifications
-func (h *ProxyHandler) SetWebhookService(ws interface {
-	NotifyOperationFailure(ctx context.Context, method string, errors []string)
-	SendAudit(ctx context.Context, requestID, method string, request, response interface{}, success bool, errorMsg string, durationMs int64)
-}) {
+func (h *ProxyHandler) SetWebhookService(ws WebhookService) {
 	h.webhookService = ws
 }
 
@@ -85,25 +78,15 @@ func (h *ProxyHandler) HandleRPC(c *gin.Context) {
 		logger.Debug("Request args", "args", utils.MaskPassword(string(req.Args)))
 	}
 
-	// Parse args and add password
+	// Parse args
 	var args interface{}
 	if len(req.Args) > 0 && string(req.Args) != "null" {
-		// Check if args is an object
-		var argsMap map[string]interface{}
-		if err := json.Unmarshal(req.Args, &argsMap); err == nil {
-			// Always set the password from config
-			argsMap["passwd"] = h.password
-			args = argsMap
-			logger.Debug("Added password to args")
-		} else {
-			// If args is not an object, use as is
-			json.Unmarshal(req.Args, &args)
-			logger.Debug("Args is not an object, using as is")
+		if err := json.Unmarshal(req.Args, &args); err != nil {
+			logger.Warn("Failed to unmarshal args", "error", err)
+			args = nil
 		}
 	} else {
-		// No args provided, create object with password
-		args = map[string]interface{}{"passwd": h.password}
-		logger.Debug("No args provided, created with password")
+		args = nil
 	}
 
 	// Call UKey with request context
@@ -166,4 +149,18 @@ func (h *ProxyHandler) HandleRPC(c *gin.Context) {
 
 		c.JSON(http.StatusOK, cleanResp)
 	}
+}
+
+func (h *ProxyHandler) sendAudit(ctx context.Context, requestID, action string, req, resp interface{}, success bool, errMsg string, start time.Time) {
+	if h.webhookService == nil {
+		return
+	}
+	h.webhookService.SendAudit(ctx, requestID, action, req, resp, success, errMsg, time.Since(start).Milliseconds())
+}
+
+func (h *ProxyHandler) startRequest(c *gin.Context) (string, *slog.Logger, time.Time) {
+	requestID := uuid.New().String()
+	logger := slog.With("request_id", requestID)
+	c.Header("X-Request-ID", requestID)
+	return requestID, logger, time.Now()
 }

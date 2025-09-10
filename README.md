@@ -64,15 +64,15 @@ Create a `config.json` file:
 
 ### Configuration Options
 
-| Field | Description | Default                |
-|-------|-------------|------------------------|
-| `server.port` | HTTP server port | `8780`                 |
+| Field | Description | Default |
+|-------|-------------|---------|
+| `server.port` | HTTP server port | `8780` |
 | `ukey.url` | UKey WebSocket URL | `ws://127.0.0.1:61232` |
-| `ukey.password` | UKey password (auto-injected) | `88888888`             |
-| `auth.app_secret` | Secret for signature validation (empty = disabled) | -                      |
-| `webhook.failure_url` | URL for failure notifications | -                      |
-| `webhook.audit_url` | URL for audit logging | -                      |
-| `log.verbose` | Enable debug logging | `false`                |
+| `ukey.password` | UKey password (auto-injected) | `88888888` |
+| `auth.app_secret` | Secret for signature validation (empty = disabled) | - |
+| `webhook.failure_url` | URL for failure notifications | - |
+| `webhook.audit_url` | URL for audit logging | - |
+| `log.verbose` | Enable debug logging | `false` |
 
 ## Usage
 

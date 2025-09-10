@@ -357,6 +357,24 @@ func (c *UKeyClient) callWithContextAndRequestID(ctx context.Context, method pro
 	if requestID != "" {
 		logger = slog.With("request_id", requestID)
 	}
+
+	// Auto-inject password into args
+	if args == nil {
+		args = map[string]interface{}{"passwd": c.password}
+		logger.Debug("No args provided, created with password")
+	} else if argsMap, ok := args.(map[string]interface{}); ok {
+		// Always set the password from config (overwrite any existing password)
+		argsMap["passwd"] = c.password
+		logger.Debug("Added password to existing args map")
+	} else {
+		// Convert other types to map and add password
+		args = map[string]interface{}{
+			"original_args": args,
+			"passwd":        c.password,
+		}
+		logger.Debug("Wrapped non-map args and added password")
+	}
+
 	// Check if connected, fail immediately if not
 	if !c.connected.Load() {
 		return nil, fmt.Errorf("WebSocket not connected")

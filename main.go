@@ -22,8 +22,8 @@ import (
 // Build variables (set via ldflags)
 var (
 	Version   = "dev"
-	Commit    = "288b27a1"
-	BuildTime = "2025年8月17日"
+	Commit    = "unknown"
+	BuildTime = "unknown"
 )
 
 func main() {
@@ -112,6 +112,10 @@ func main() {
 
 	// RPC endpoint
 	router.POST("/rpc", handler.HandleRPC)
+
+	// High-level API endpoints
+	router.POST("/api/customs179", handler.HandleCustoms179)
+	router.POST("/api/ceb/sign", handler.HandleCEBSign)
 
 	// Create HTTP server with proper configuration
 	addr := fmt.Sprintf(":%s", cfg.Server.Port)

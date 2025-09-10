@@ -63,10 +63,9 @@ func (r *Request) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
-// InDataArgs represents arguments for methods that require inData and passwd
+// InDataArgs represents arguments for methods that require inData
 type InDataArgs struct {
 	InData string `json:"inData"`
-	Passwd string `json:"passwd,omitempty"`
 }
 
 // SzInfoArgs represents arguments for SHA1 digest method
