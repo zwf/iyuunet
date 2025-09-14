@@ -35,21 +35,22 @@ func httpStatusFromError(msg string) int {
 	}
 }
 
-// normalizeCertBody strips PEM header/footer and whitespace, returning the base64 DER payload expected by <X509Certificate>.
-func normalizeCertBody(pemOrB64 string) string {
+// normalizePEMBody strips any PEM header/footer and whitespace, returning the base64 payload body.
+func normalizePEMBody(pemOrB64 string) string {
 	s := strings.TrimSpace(pemOrB64)
 	s = strings.ReplaceAll(s, "\r", "")
-	if !strings.Contains(s, "BEGIN CERTIFICATE") {
-		// Likely already base64; drop all whitespace/newlines.
-		return strings.ReplaceAll(strings.ReplaceAll(s, "\n", ""), " ", "")
-	}
-	var b strings.Builder
-	for _, line := range strings.Split(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "-----BEGIN ") || strings.HasPrefix(line, "-----END ") {
-			continue
+	// If looks like PEM, strip any BEGIN/END lines regardless of type
+	if strings.Contains(s, "-----BEGIN ") {
+		var b strings.Builder
+		for _, line := range strings.Split(s, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "-----BEGIN ") || strings.HasPrefix(line, "-----END ") {
+				continue
+			}
+			b.WriteString(line)
 		}
-		b.WriteString(line)
+		return b.String()
 	}
-	return b.String()
+	// Likely already base64; drop all whitespace/newlines.
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", ""), " ", "")
 }

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -70,13 +69,13 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 		listsJSON = []byte("[]")
 	}
 
+	// pass raw concatenated string as inData
 	dataInfo179 := fmt.Sprintf(`"sessionID":"%s"||"payExchangeInfoHead":"%s"||"payExchangeInfoLists":"%s"||"serviceTime":"%d"`,
 		req.SessionID, string(headJSON), string(listsJSON), req.ServiceTime)
-	encoded := base64.StdEncoding.EncodeToString([]byte(dataInfo179))
 
 	signResp, err := h.ukeyClient.CallWithRequestID(
 		protocol.MethodSignDataAsPEM,
-		map[string]interface{}{"inData": encoded},
+		map[string]interface{}{"inData": dataInfo179},
 		requestID,
 	)
 	if err != nil {
@@ -117,7 +116,15 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 	}
 
 	if req.RealTimeDataUpload {
-		payload, err := packPayExInfoStr(req.SessionID, string(headJSON), string(listsJSON), fmt.Sprintf("%d", req.ServiceTime), certNo, signValue)
+		// serviceTime as string in upload payload
+		payload, err := packPayExInfoStr(
+			req.SessionID,
+			string(headJSON),
+			string(listsJSON),
+			fmt.Sprintf("%d", req.ServiceTime),
+			certNo,
+			signValue,
+		)
 		if err != nil {
 			logger.Error("Pack customs payload failed", "error", err)
 			resp.Success = false
@@ -141,7 +148,7 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 	return resp
 }
 
-func packPayExInfoStr(sessionID, headJSON, listsJSON, serviceTime, certNo, signValue string) (string, error) {
+func packPayExInfoStr(sessionID, headJSON, listsJSON, serviceTime string, certNo, signValue string) (string, error) {
 	var head json.RawMessage
 	if err := json.Unmarshal([]byte(headJSON), &head); err != nil {
 		return "", fmt.Errorf("failed to parse payExchangeInfoHead JSON: %w", err)

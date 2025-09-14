@@ -3,6 +3,9 @@ package handlers
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/x509"
+	"encoding/asn1"
+	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"log/slog"
@@ -75,6 +78,62 @@ type CertificateInfo struct {
 	CertificateNo string
 }
 
+// determineSignatureMethod attempts to determine the signature algorithm to advertise in <ds:SignatureMethod>.
+// Defaults to RSA-SHA1. If the certificate appears to be non-RSA (e.g., SM2/EC), returns SM2-SM3 URI.
+func determineSignatureMethod(base64Cert string) string {
+	// Default RSA-SHA1
+	const (
+		rsaSHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
+		sm2SM3  = "http://www.w3.org/2000/09/xmldsig#sm2-sm3"
+	)
+	// Decode base64 DER
+	certBody := normalizePEMBody(base64Cert)
+	der, err := base64.StdEncoding.DecodeString(certBody)
+	if err != nil || len(der) == 0 {
+		return rsaSHA1
+	}
+
+	// First, try to detect SM2 via the certificate's signatureAlgorithm OID
+	type algorithmIdentifier struct {
+		Algorithm  asn1.ObjectIdentifier
+		Parameters asn1.RawValue `asn1:"optional"`
+	}
+	type certWrapper struct {
+		TBS                asn1.RawValue
+		SignatureAlgorithm algorithmIdentifier
+		SignatureValue     asn1.BitString
+	}
+	var cw certWrapper
+	if _, err := asn1.Unmarshal(der, &cw); err == nil {
+		sm2sm3OID := asn1.ObjectIdentifier{1, 2, 156, 10197, 1, 501}
+		if cw.SignatureAlgorithm.Algorithm.Equal(sm2sm3OID) {
+			return sm2SM3
+		}
+	}
+
+	// Next, inspect the SubjectPublicKeyInfo algorithm OID for SM2
+	cert, err := x509.ParseCertificate(der)
+	if err == nil {
+		type subjectPublicKeyInfo struct {
+			Algorithm        algorithmIdentifier
+			SubjectPublicKey asn1.BitString
+		}
+		var spki subjectPublicKeyInfo
+		if _, err := asn1.Unmarshal(cert.RawSubjectPublicKeyInfo, &spki); err == nil {
+			sm2PubKeyOID := asn1.ObjectIdentifier{1, 2, 156, 10197, 1, 301}
+			if spki.Algorithm.Algorithm.Equal(sm2PubKeyOID) {
+				return sm2SM3
+			}
+		}
+		// Fallback to RSA if key algorithm is RSA
+		if cert.PublicKeyAlgorithm == x509.RSA {
+			return rsaSHA1
+		}
+	}
+	// Default to RSA-SHA1
+	return rsaSHA1
+}
+
 func (h *ProxyHandler) findCEBClosingTag(xmlContent string) string {
 	re := regexp.MustCompile(`ceb:CEB(\d+)Message`)
 	m := re.FindStringSubmatch(xmlContent)
@@ -104,8 +163,8 @@ func (h *ProxyHandler) processCEBXMLSignature(ctx context.Context, req CEBSignRe
 		return CEBSignResponse{Success: false, Error: "XML canonicalization failed: " + err.Error()}
 	}
 
-	// 2) Ask UKey to compute SHA1 digest (PEM/base64) of canonicalized XML for <DigestValue>
-	digest, err := h.calculateXMLDigest(ctx, c14n, requestID)
+	// 2) Compute SHA1 digest (base64) of canonicalized XML for <DigestValue> locally
+	digest, err := h.calculateXMLDigest(c14n)
 	if err != nil {
 		logger.Error("Digest failed", "error", err)
 		return CEBSignResponse{Success: false, Error: "XML digest calculation failed: " + err.Error()}
@@ -118,11 +177,12 @@ func (h *ProxyHandler) processCEBXMLSignature(ctx context.Context, req CEBSignRe
 		return CEBSignResponse{Success: false, Error: "Certificate retrieval failed: " + err.Error()}
 	}
 
-	// 4) Build <ds:Signature> with transforms and digest value
-	signature := h.createXMLSignature(digest, certInfo)
+	// 4) Determine signature algorithm (default rsa-sha1), then build <ds:Signature>
+	sigAlgo := determineSignatureMethod(certInfo.Certificate)
+	signature := h.createXMLSignature(digest, sigAlgo, certInfo)
 
 	// 5) Canonicalize <SignedInfo> (C14N 1.0, no comments) in the context of the actual document,
-	//    then SHA1 (hex lowercase) and sign using "NoHash" API (card does not re-hash).
+	//    then sign using normal API (card performs hashing internally) with the canonicalized SignedInfo text.
 	signed, err := h.signXMLSignature(ctx, req.XML, signature, requestID)
 	if err != nil {
 		logger.Error("Sign XML failed", "error", err)
@@ -134,13 +194,12 @@ func (h *ProxyHandler) processCEBXMLSignature(ctx context.Context, req CEBSignRe
 }
 
 // canonicalizeXML performs W3C Canonical XML 1.0 (no comments) on the **entire document**.
-// This aligns with PHP's DOMDocument->c14n(false, false).
 func (h *ProxyHandler) canonicalizeXML(xmlContent string) (string, error) {
 	doc := etree.NewDocument()
 	if err := doc.ReadFromString(xmlContent); err != nil {
 		return "", fmt.Errorf("invalid XML format: %w", err)
 	}
-	c14n := dsig.MakeC14N10RecCanonicalizer() // inclusive, no comments
+	c14n := dsig.MakeC14N10RecCanonicalizer() // inclusive
 	out, err := c14n.Canonicalize(doc.Root())
 	if err != nil {
 		return "", fmt.Errorf("c14n error: %w", err)
@@ -148,23 +207,9 @@ func (h *ProxyHandler) canonicalizeXML(xmlContent string) (string, error) {
 	return string(out), nil
 }
 
-func (h *ProxyHandler) calculateXMLDigest(ctx context.Context, canonicalXML, requestID string) (string, error) {
-	resp, err := h.ukeyClient.CallWithRequestID(
-		protocol.MethodSHA1DigestAsPEM,
-		map[string]interface{}{"szInfo": canonicalXML},
-		requestID,
-	)
-	if err != nil {
-		return "", fmt.Errorf("UKey communication error: %w", err)
-	}
-	if !resp.Args.Result {
-		return "", fmt.Errorf(joinUKeyErrors(resp.Args.Error))
-	}
-	val := extractStringAt(resp.Args.Data, 0)
-	if val == "" {
-		return "", fmt.Errorf("no digest value returned from UKey")
-	}
-	return val, nil
+func (h *ProxyHandler) calculateXMLDigest(canonicalXML string) (string, error) {
+	sum := sha1.Sum([]byte(canonicalXML))
+	return base64.StdEncoding.EncodeToString(sum[:]), nil
 }
 
 func (h *ProxyHandler) getCertificateInfo(ctx context.Context, requestID string) (*CertificateInfo, error) {
@@ -182,23 +227,20 @@ func (h *ProxyHandler) getCertificateInfo(ctx context.Context, requestID string)
 	}
 	return &CertificateInfo{
 		KeyName:       extractStringAt(entResp.Args.Data, 0),
-		Certificate:   normalizeCertBody(extractStringAt(certResp.Args.Data, 0)),
+		Certificate:   normalizePEMBody(extractStringAt(certResp.Args.Data, 0)),
 		CertificateNo: extractStringAt(noResp.Args.Data, 0),
 	}, nil
 }
 
-func (h *ProxyHandler) createXMLSignature(digestValue string, certInfo *CertificateInfo) *XMLSignature {
+func (h *ProxyHandler) createXMLSignature(digestValue string, signatureMethod string, certInfo *CertificateInfo) *XMLSignature {
 	return &XMLSignature{
 		XmlnsDS: "http://www.w3.org/2000/09/xmldsig#",
 		SignedInfo: SignedInfo{
 			CanonicalizationMethod: Method{Algorithm: "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"},
-			SignatureMethod:        Method{Algorithm: "http://www.w3.org/2000/09/xmldsig#rsa-sha1"},
+			SignatureMethod:        Method{Algorithm: signatureMethod},
 			Reference: Reference{
-				URI: "",
-				Transforms: Transforms{Transform: []Method{
-					{Algorithm: "http://www.w3.org/2000/09/xmldsig#enveloped-signature"},
-					{Algorithm: "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"},
-				}},
+				URI:        "",
+				Transforms: Transforms{Transform: []Method{{Algorithm: "http://www.w3.org/2000/09/xmldsig#enveloped-signature"}}},
 				DigestMethod: Method{
 					Algorithm: "http://www.w3.org/2000/09/xmldsig#sha1",
 				},
@@ -215,7 +257,7 @@ func (h *ProxyHandler) createXMLSignature(digestValue string, certInfo *Certific
 }
 
 // signXMLSignature inserts a provisional <ds:Signature> (without SignatureValue) into the document,
-// canonicalizes <ds:SignedInfo>, computes SHA1 hex, asks UKey to sign without hashing,
+// canonicalizes <ds:SignedInfo>, asks UKey to sign the canonicalized SignedInfo (card hashes internally),
 // sets <ds:SignatureValue>, and finally inserts the full signature before the closing CEB tag.
 func (h *ProxyHandler) signXMLSignature(ctx context.Context, originalXML string, signature *XMLSignature, requestID string) (string, error) {
 	// Parse original doc
@@ -254,12 +296,9 @@ func (h *ProxyHandler) signXMLSignature(ctx context.Context, originalXML string,
 		return "", fmt.Errorf("failed to canonicalize SignedInfo: %w", err)
 	}
 
-	// SHA1 over canonicalized SignedInfo (hex lowercase), then ask UKey to sign WITHOUT hashing.
-	sum := sha1.Sum(signedInfoC14N)
-	hashHex := fmt.Sprintf("%x", sum)
-
-	signResp, err := h.ukeyClient.CallWithRequestID(protocol.MethodSignDataNoHashAsPEM, map[string]interface{}{
-		"inData": hashHex,
+	// Ask UKey to sign the canonicalized SignedInfo (normal sign)
+	signResp, err := h.ukeyClient.CallWithRequestID(protocol.MethodSignDataAsPEM, map[string]interface{}{
+		"inData": string(signedInfoC14N),
 	}, requestID)
 	if err != nil {
 		return "", fmt.Errorf("UKey signing communication error: %w", err)
@@ -271,6 +310,8 @@ func (h *ProxyHandler) signXMLSignature(ctx context.Context, originalXML string,
 	if signatureValue == "" {
 		return "", fmt.Errorf("no signature value returned from UKey")
 	}
+	// Normalize PEM/base64 output to body-only base64 for <ds:SignatureValue>
+	signatureValue = normalizePEMBody(signatureValue)
 
 	// Set SignatureValue in the etree node
 	sigValueElem := sigElem.FindElement("./ds:SignatureValue")
@@ -281,7 +322,7 @@ func (h *ProxyHandler) signXMLSignature(ctx context.Context, originalXML string,
 	sigValueElem.SetText(signatureValue)
 
 	// Serialize the signature element only, and inject it into the ORIGINAL XML string before the CEB closing tag.
-	// This preserves the original document's prolog/whitespace exactly (mirroring the PHP reference behavior).
+	// This preserves the original document's prolog/whitespace exactly.
 	sigXML := elementToString(sigElem)
 	return h.insertSignatureIntoXML(originalXML, sigXML)
 }

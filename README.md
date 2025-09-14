@@ -188,6 +188,48 @@ curl -H "Content-Type: application/json" \
   http://127.0.0.1:8780/rpc
 ```
 
+#### Customs 179 Data Upload
+
+Example request with nested JSON objects (no stringified sub-fields):
+
+```bash
+curl -X POST http://localhost:8780/api/customs179 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sessionId": "TEST-SESSION-2024",
+    "payExchangeInfoHead": {
+      "enterpriseCode":"1234567890",
+      "enterpriseName":"Test Company Ltd",
+      "verDept":"1",
+      "guid":"TEST-GUID-123456",
+      "initalRequest":"TEST_INITIAL_REQ",
+      "payTransactionId":"TEST_TXN_001",
+      "tradingTime":"20240830145030",
+      "initalResponse":"TEST_INITIAL_RESP",
+      "ebpCode":"TEST_EBP_CODE",
+      "totalAmount":199.99,
+      "payCode":"TEST_PAY",
+      "currency":"CNY"
+    },
+    "payExchangeInfoLists": [{
+      "orderNo":"TEST_ORDER_001",
+      "recpAccount":"TEST_ACCOUNT_123",
+      "recpName":"Test Recipient Company",
+      "goodsInfo":[
+        {
+          "gname":"Test Product Name",
+          "itemLink":"https://test.example.com/item/123",
+          "qty":2,
+          "price":99.99,
+          "hsCode":"1234567890"
+        }
+      ]
+    }],
+    "serviceTime": 1756571640000,
+    "realTimeDataUpload": true
+  }'
+```
+
 ## Authentication
 
 When `auth.app_secret` is configured, all requests must include authentication headers:
