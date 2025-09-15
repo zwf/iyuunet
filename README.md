@@ -196,35 +196,9 @@ Example request with nested JSON objects (no stringified sub-fields):
 curl -X POST http://localhost:8780/api/customs179 \
   -H "Content-Type: application/json" \
   -d '{
-    "sessionId": "TEST-SESSION-2024",
-    "payExchangeInfoHead": {
-      "enterpriseCode":"1234567890",
-      "enterpriseName":"Test Company Ltd",
-      "verDept":"1",
-      "guid":"TEST-GUID-123456",
-      "initalRequest":"TEST_INITIAL_REQ",
-      "payTransactionId":"TEST_TXN_001",
-      "tradingTime":"20240830145030",
-      "initalResponse":"TEST_INITIAL_RESP",
-      "ebpCode":"TEST_EBP_CODE",
-      "totalAmount":199.99,
-      "payCode":"TEST_PAY",
-      "currency":"CNY"
-    },
-    "payExchangeInfoLists": [{
-      "orderNo":"TEST_ORDER_001",
-      "recpAccount":"TEST_ACCOUNT_123",
-      "recpName":"Test Recipient Company",
-      "goodsInfo":[
-        {
-          "gname":"Test Product Name",
-          "itemLink":"https://test.example.com/item/123",
-          "qty":2,
-          "price":99.99,
-          "hsCode":"1234567890"
-        }
-      ]
-    }],
+    "sessionId": "123456",
+    "payExchangeInfoHead": {"guid":"IYUU4A6D0D78893C739E004DA89918FC8DBB","initalRequest":"<xml><openid><![CDATA[o9dVx7XBtxqRvfQEuaUkoSFiHdto]]></openid><out_trade_no><![CDATA[cp477912536700682240]]></out_trade_no><total_fee>14364</total_fee><attach><![CDATA[product]]></attach><body><![CDATA[ISG--ISG BioSkin 赋活奇....]]></body><trade_type><![CDATA[JSAPI]]></trade_type><notify_url><![CDATA[https://isg.tw.cn/api/pay/notify/routine]]></notify_url><spbill_create_ip><![CDATA[27.148.85.253]]></spbill_create_ip><appid><![CDATA[wxff7ddeae4a59f857]]></appid><mch_id>1695916432</mch_id><nonce_str><![CDATA[6899cbbe0592c]]></nonce_str><sign><![CDATA[CA932F8245FBC44195A2C89B98039F9A]]></sign></xml>","initalResponse":"ok","ebpCode":"3506960ABA","payCode":"4403169D3W","payTransactionId":"4200002754202508110844258623","totalAmount":143.64,"currency":"142","verDept":"3","payType":"4","tradingTime":"20250811185359","note":"备注"},
+    "payExchangeInfoLists": [{"orderNo":"cp477912536700681230","goodsInfo":[{"gname":"ISG BioSkin 赋活奇肌全方位洗卸慕斯150mL","itemLink":"https://isg.tw.cn/pages/goods_details/index?id=8"}],"recpAccount":"612755288","recpCode":"91350603MADY5YXCX2","recpName":"漳州伊诗嘉跨境电子商务有限公司"}],
     "serviceTime": 1756571640000,
     "realTimeDataUpload": true
   }'

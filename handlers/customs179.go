@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,12 +18,45 @@ import (
 	"chinaport-proxy/protocol"
 )
 
+type PayExchangeInfoHead struct {
+	GUID             string      `json:"guid,omitempty"`
+	InitalRequest    string      `json:"initalRequest,omitempty"`
+	InitalResponse   string      `json:"initalResponse,omitempty"`
+	EbpCode          string      `json:"ebpCode,omitempty"`
+	PayCode          string      `json:"payCode,omitempty"`
+	PayTransactionID string      `json:"payTransactionId,omitempty"`
+	TotalAmount      float64     `json:"totalAmount,omitempty"`
+	Currency         string      `json:"currency,omitempty"`
+	VerDept          string      `json:"verDept,omitempty"`
+	PayType          string      `json:"payType,omitempty"`
+	TradingTime      string      `json:"tradingTime,omitempty"`
+	Note             string      `json:"note,omitempty"`
+	OrderNo          string      `json:"orderNo,omitempty"`
+	GoodsInfo        []GoodsItem `json:"goodsInfo,omitempty"`
+	RecpAccount      string      `json:"recpAccount,omitempty"`
+	RecpCode         string      `json:"recpCode,omitempty"`
+	RecpName         string      `json:"recpName,omitempty"`
+}
+
+type PayExchangeInfoItem struct {
+	OrderNo     string      `json:"orderNo,omitempty"`
+	GoodsInfo   []GoodsItem `json:"goodsInfo,omitempty"`
+	RecpAccount string      `json:"recpAccount,omitempty"`
+	RecpCode    string      `json:"recpCode,omitempty"`
+	RecpName    string      `json:"recpName,omitempty"`
+}
+
+type GoodsItem struct {
+	GName    string `json:"gname,omitempty"`
+	ItemLink string `json:"itemLink,omitempty"`
+}
+
 type Customs179Request struct {
-	SessionID            string      `json:"sessionId" binding:"required"`
-	PayExchangeInfoHead  interface{} `json:"payExchangeInfoHead" binding:"required"`
-	PayExchangeInfoLists interface{} `json:"payExchangeInfoLists"`
-	ServiceTime          int64       `json:"serviceTime" binding:"required"`
-	RealTimeDataUpload   bool        `json:"realTimeDataUpload"`
+	SessionID            string                `json:"sessionId" binding:"required"`
+	PayExchangeInfoHead  PayExchangeInfoHead   `json:"payExchangeInfoHead" binding:"required"`
+	PayExchangeInfoLists []PayExchangeInfoItem `json:"payExchangeInfoLists"`
+	ServiceTime          int64                 `json:"serviceTime" binding:"required"`
+	RealTimeDataUpload   bool                  `json:"realTimeDataUpload"`
 }
 
 type Customs179Response struct {
@@ -40,7 +74,10 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 	guid := uuid.New().String()
 
 	// Convert objects to JSON strings for the signature data format
-	headJSON, err := json.Marshal(req.PayExchangeInfoHead)
+	buf := &bytes.Buffer{}
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false) // disable escaping
+	err := enc.Encode(req.PayExchangeInfoHead)
 	if err != nil {
 		logger.Error("Failed to marshal payExchangeInfoHead", "error", err)
 		return Customs179Response{
@@ -52,9 +89,14 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 		}
 	}
 
-	var listsJSON []byte
+	headJSON := strings.TrimSpace(buf.String())
+
+	var listsJSON string
 	if req.PayExchangeInfoLists != nil {
-		listsJSON, err = json.Marshal(req.PayExchangeInfoLists)
+		buf.Reset()
+		enc = json.NewEncoder(buf)
+		enc.SetEscapeHTML(false) // disable escaping
+		err := enc.Encode(req.PayExchangeInfoLists)
 		if err != nil {
 			logger.Error("Failed to marshal payExchangeInfoLists", "error", err)
 			return Customs179Response{
@@ -65,13 +107,14 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 				Error:       "Failed to process payExchangeInfoLists: " + err.Error(),
 			}
 		}
+		listsJSON = strings.TrimSpace(buf.String())
 	} else {
-		listsJSON = []byte("[]")
+		listsJSON = "[]"
 	}
 
 	// pass raw concatenated string as inData
 	dataInfo179 := fmt.Sprintf(`"sessionID":"%s"||"payExchangeInfoHead":"%s"||"payExchangeInfoLists":"%s"||"serviceTime":"%d"`,
-		req.SessionID, string(headJSON), string(listsJSON), req.ServiceTime)
+		req.SessionID, headJSON, listsJSON, req.ServiceTime)
 
 	signResp, err := h.ukeyClient.CallWithRequestID(
 		protocol.MethodSignDataAsPEM,
@@ -116,11 +159,10 @@ func (h *ProxyHandler) processCustoms179Signature(ctx context.Context, req Custo
 	}
 
 	if req.RealTimeDataUpload {
-		// serviceTime as string in upload payload
 		payload, err := packPayExInfoStr(
 			req.SessionID,
-			string(headJSON),
-			string(listsJSON),
+			headJSON,
+			listsJSON,
 			fmt.Sprintf("%d", req.ServiceTime),
 			certNo,
 			signValue,
@@ -171,11 +213,16 @@ func packPayExInfoStr(sessionID, headJSON, listsJSON, serviceTime string, certNo
 		"certNo":               certNo,
 		"signValue":            signValue,
 	}
-	b, err := json.Marshal(payload)
+
+	buf := &bytes.Buffer{}
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false) // disable escaping
+	err := enc.Encode(payload)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal payload: %w", err)
 	}
-	return string(b), nil
+
+	return strings.TrimSpace(buf.String()), nil
 }
 
 func (h *ProxyHandler) realTimeDataUpload(ctx context.Context, data string) (map[string]interface{}, error) {

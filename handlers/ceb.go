@@ -18,6 +18,7 @@ import (
 	"github.com/russellhaering/goxmldsig"
 
 	"chinaport-proxy/protocol"
+	"chinaport-proxy/utils"
 )
 
 type CEBSignRequest struct {
@@ -357,5 +358,5 @@ func (h *ProxyHandler) HandleCEBSign(c *gin.Context) {
 	status := httpStatusFromError(resp.Error)
 
 	h.sendAudit(c.Request.Context(), requestID, "ceb_xml_sign", req, resp, resp.Success, resp.Error, started)
-	c.JSON(status, resp)
+	utils.JSONNoEscape(c, status, resp)
 }
