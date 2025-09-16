@@ -7,7 +7,7 @@
     "password": "88888888"
   },
   "auth": {
-    "app_secret": "123456"
+    "app_secret": ""
   },
   "webhook": {
     "failure_url": "http://127.0.0.1:3111/webhook/failure",
